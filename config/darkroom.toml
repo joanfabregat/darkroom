@@ -24,7 +24,7 @@ backend = "s3"            # s3 | filesystem
 # endpoint = "https://<account>.r2.cloudflarestorage.com"
 # region = "auto"
 # virtual_hosted_style = false
-# allow_http = false      # only for a local MinIO/Garage
+# allow_http = false      # only for a local Garage
 # root = "/data"          # filesystem backend
 
 [paths]

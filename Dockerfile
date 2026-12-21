@@ -62,5 +62,3 @@ USER 10001:10001
 EXPOSE 8080
 # Only /tmp needs to be writable: run with a read-only root filesystem.
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/darkroom"]
-# `docker run IMAGE process /in/photo.jpg --out /out` works too.
-CMD ["serve"]
