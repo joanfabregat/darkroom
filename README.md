@@ -1,6 +1,17 @@
 # darkroom
 
+[![CI](https://github.com/joanfabregat/darkroom/actions/workflows/ci.yml/badge.svg)](https://github.com/joanfabregat/darkroom/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/joanfabregat/darkroom?include_prereleases&sort=semver)](https://github.com/joanfabregat/darkroom/releases)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+[![Rust 1.85+](https://img.shields.io/badge/rust-1.85%2B-orange.svg?logo=rust)](https://www.rust-lang.org)
+[![Docker](https://img.shields.io/badge/docker-amd64%20%7C%20arm64-2496ED.svg?logo=docker&logoColor=white)](Dockerfile)
+[![API contract v1](https://img.shields.io/badge/API-contract%20v1-6f42c1.svg)](https://github.com/joanfabregat/darkroom/issues/1)
+
 **Original in, web-ready outputs and trustworthy metadata out.**
+
+> **Status: beta.** v0.1 is feature-complete against API contract v1 and fully
+> tested with synthetic files. It has not yet been run against real iPhone HEIC
+> and HDR files or a real S3/R2 bucket.
 
 darkroom is a small, job-based media conversion engine. You point it at an
 original photo or video in S3-compatible storage. It writes web-ready versions
