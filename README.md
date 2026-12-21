@@ -108,7 +108,7 @@ any key can be set with `DARKROOM__SECTION__KEY`, for example
 
 S3 credentials come from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. Any
 S3-compatible service works: R2, Google Cloud Storage (XML API with HMAC keys),
-Backblaze B2, Garage, MinIO, AWS S3. The `filesystem` backend is for tests and
+Backblaze B2, Garage, AWS S3. The `filesystem` backend is for tests and
 local development.
 
 ### Profiles

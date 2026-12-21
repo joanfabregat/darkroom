@@ -3,7 +3,7 @@
 //! Everything goes through one `Arc<dyn ObjectStore>`:
 //!
 //! - **s3**: [`AmazonS3Builder`], for AWS S3 and S3-compatible services (Cloudflare
-//!   R2, Google Cloud Storage interoperability, Backblaze B2, Garage, MinIO).
+//!   R2, Google Cloud Storage interoperability, Backblaze B2, Garage).
 //!   Only plain signed GET, PUT, multipart upload and DELETE requests are used: no
 //!   conditional puts, no checksum headers, no S3 Express, so every one of those
 //!   services accepts them.

@@ -112,7 +112,7 @@ pub struct StorageConfig {
     /// S3: bucket name.
     #[serde(default)]
     pub bucket: Option<String>,
-    /// S3: endpoint URL, e.g. an R2, B2, Garage or MinIO endpoint. Empty means AWS.
+    /// S3: endpoint URL, e.g. an R2, B2 or Garage endpoint. Empty means AWS.
     #[serde(default)]
     pub endpoint: Option<String>,
     /// S3: region (`auto` for R2).
@@ -121,7 +121,7 @@ pub struct StorageConfig {
     /// S3: use virtual-hosted-style URLs instead of path-style.
     #[serde(default)]
     pub virtual_hosted_style: bool,
-    /// S3: allow plain HTTP endpoints (local MinIO/Garage only).
+    /// S3: allow plain HTTP endpoints (local Garage only).
     #[serde(default)]
     pub allow_http: bool,
     /// Filesystem: root directory.
