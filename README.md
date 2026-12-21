@@ -125,43 +125,16 @@ Define more, or replace these, in the `[profiles]` section: more widths, WebP,
 a 720p or 4K rendition, other qualities. See the commented examples in
 `config/darkroom.toml`.
 
-## Install
+## Image
 
-Every release ships the same program two ways, both for Linux x86_64:
-
-- **Docker image** with vips, FFmpeg and ExifTool included:
-  `ghcr.io/joanfabregat/darkroom:<version>`, also on Docker Hub as
-  `joanfabregat/darkroom:<version>`.
-- **Binary** attached to each
-  [release](https://github.com/joanfabregat/darkroom/releases) with a
-  `SHA256SUMS` file. It needs the tools installed next to it, for example
-  `apt install libvips-tools libheif-plugin-libde265 ffmpeg libimage-exiftool-perl`;
-  `darkroom doctor` checks them.
-
-The Docker image pins the tool versions; a binary uses whatever is installed,
-so its outputs can differ slightly.
-
-## Command line
-
-```sh
-darkroom serve                      # the HTTP service (the default)
-darkroom process IMG_0001.HEIC      # outputs in IMG_0001.darkroom/, JSON on stdout
-darkroom process clip.mov --out web/ --profile web-video
-darkroom doctor                     # are vips, ffmpeg, ffprobe and exiftool usable?
-```
-
-`process` runs exactly the job the API runs and prints the same JSON response,
-with output keys as file names in the output directory. Without `--profile` it
-picks `web-photo` or `web-video` from the file. Profiles and limits come from
-`--config` or `$DARKROOM_CONFIG`; storage and auth settings are ignored. It
-exits with 0 on success and 1 on a job error (with the error JSON on stdout).
-
-With Docker: `docker run --rm -v "$PWD:/w" -w /w ghcr.io/joanfabregat/darkroom process photo.jpg`.
+darkroom ships only as a Docker image (linux/amd64), with libvips, FFmpeg and
+ExifTool included. Every release is published as
+`ghcr.io/joanfabregat/darkroom:<version>` and on Docker Hub as
+`joanfabregat/darkroom:<version>`; `latest` follows the latest stable release.
 
 ## Running it
 
 ```sh
-docker build -t darkroom .
 docker run --rm -p 8080:8080 \
   --read-only --tmpfs /tmp:size=4g \
   --user 10001:10001 --cap-drop ALL --security-opt no-new-privileges \
@@ -170,7 +143,7 @@ docker run --rm -p 8080:8080 \
   -e DARKROOM__STORAGE__BUCKET=media \
   -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY \
   -e DARKROOM__AUTH__MODE=bearer -e DARKROOM_AUTH_SECRET \
-  darkroom
+  joanfabregat/darkroom:0.1.0-beta.2
 ```
 
 Deployment examples: [Cloudflare Containers](deploy/cloudflare/) and
@@ -201,6 +174,7 @@ cargo fmt --all
 cargo clippy --all-targets -- -D warnings
 cargo test                                   # unit tests, no external tools
 docker build --target test .                 # all tests, with vips, ffmpeg and exiftool
+docker build -t darkroom .                   # the image
 ```
 
 ## Patents
