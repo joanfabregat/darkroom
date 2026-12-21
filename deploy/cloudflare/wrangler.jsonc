@@ -1,0 +1,25 @@
+// Example: darkroom as a Cloudflare Container behind a Durable Object.
+// Replace the placeholders; keep secrets in `wrangler secret put`, not here.
+{
+  "name": "darkroom",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "containers": [
+    {
+      "class_name": "Darkroom",
+      // Build from this repository's Dockerfile, or point at a published image.
+      "image": "../../Dockerfile",
+      "instance_type": "standard-3",
+      "max_instances": 4
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "DARKROOM", "class_name": "Darkroom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Darkroom"] }],
+  "vars": {
+    "R2_ENDPOINT": "https://<ACCOUNT_ID>.r2.cloudflarestorage.com",
+    "R2_BUCKET": "<BUCKET>"
+  }
+  // Secrets: R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY (an R2 API token limited to the bucket).
+}

@@ -1,0 +1,58 @@
+# darkroom configuration. Every key can be overridden with an environment variable
+# DARKROOM__SECTION__KEY, e.g. DARKROOM__STORAGE__BUCKET=media.
+# Secrets never go in this file: the auth secret comes from $DARKROOM_AUTH_SECRET
+# (or the variable named in auth.secret_env) and S3 credentials from
+# AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY.
+
+# Parent of the per-job scratch directories. Must be writable.
+scratch_dir = "/tmp/darkroom"
+
+[server]
+listen = "0.0.0.0:8080"
+max_concurrent_jobs = 1   # extra requests get 503 busy
+shutdown_grace_s = 300    # let a running job finish on SIGTERM
+max_body_bytes = 65536
+
+[auth]
+mode = "none"             # none | bearer | hmac
+secret_env = "DARKROOM_AUTH_SECRET"
+hmac_tolerance_s = 300
+
+[storage]
+backend = "s3"            # s3 | filesystem
+# bucket = "media"                                  # required for s3
+# endpoint = "https://<account>.r2.cloudflarestorage.com"
+# region = "auto"
+# virtual_hosted_style = false
+# allow_http = false      # only for a local MinIO/Garage
+# root = "/data"          # filesystem backend
+
+[paths]
+source_prefixes = ["originals/"]
+output_prefixes = ["derived/"]
+
+[limits]
+max_input_bytes = 2147483648      # 2 GiB
+max_megapixels = 120.0
+max_video_duration_s = 600.0
+job_timeout_s = 900
+process_memory_bytes = 3221225472 # per decoder/encoder process (RLIMIT_DATA)
+process_cpu_s = 1800
+
+# Profiles. The built-in `web-photo` and `web-video` profiles are always available;
+# a profile defined here with the same name replaces the built-in one.
+#
+# [profiles.web-photo.photo]
+# widths = [400, 800, 1600, 2400]
+# formats = ["avif", "jpeg"]       # avif | jpeg | webp
+# thumbhash = true
+# quality = { avif_quality = 50, avif_effort = 4, jpeg_quality = 82, webp_quality = 80 }
+#
+# [profiles.web-video.video]
+# tonemap = "hable"
+# thumbhash = true
+# renditions = [
+#   { label = "1080p", max_long_edge = 1920, crf = 23, maxrate = "6M", bufsize = "12M", max_fps = 60.0 },
+# ]
+# poster = { widths = [400, 800, 1600, 2400], formats = ["avif", "jpeg"], at_s = 1.0 }
+# preview = { enabled = true, start_s = 1.0, duration_s = 3.0, long_edge = 480, fps = 24.0, crf = 28, maxrate = "900k", bufsize = "1800k" }

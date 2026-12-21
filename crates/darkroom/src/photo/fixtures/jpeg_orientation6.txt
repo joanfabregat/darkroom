@@ -1,0 +1,22 @@
+/tmp/darkroom/job-1/source: 4032x3024 uchar, 3 bands, srgb, jpegload
+width: 4032
+height: 3024
+bands: 3
+format: uchar
+coding: none
+interpretation: srgb
+xoffset: 0
+yoffset: 0
+xres: 2.834646
+yres: 2.834646
+filename: /tmp/darkroom/job-1/source
+vips-loader: jpegload
+jpeg-multiscan: 0
+jpeg-chroma-subsample: 4:2:0
+icc-profile-data: 536 bytes of binary data
+exif-data: 2310 bytes of binary data
+resolution-unit: in
+exif-ifd0-Make: Example (Example, ASCII, 8 components, 8 bytes)
+exif-ifd0-Orientation: 6 (Right-top, Short, 1 components, 2 bytes)
+exif-ifd2-DateTimeOriginal: 2026:01:02 10:11:12 (2026:01:02 10:11:12, ASCII, 20 components, 20 bytes)
+orientation: 6
