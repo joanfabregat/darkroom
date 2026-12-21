@@ -58,7 +58,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-14]
+        runner: [macos-latest]
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout

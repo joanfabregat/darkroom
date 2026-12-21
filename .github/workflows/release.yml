@@ -104,7 +104,7 @@ jobs:
             runner: ubuntu-24.04
             container: rust:1-bookworm
           - target: aarch64-apple-darwin
-            runner: macos-14
+            runner: macos-latest
             container: ""
     runs-on: ${{ matrix.runner }}
     container: ${{ matrix.container || null }}
