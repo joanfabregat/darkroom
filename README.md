@@ -154,6 +154,9 @@ ExifTool included. Every release is published as
 
 ## Running it
 
+Replace `VERSION` with a tag from the
+[releases](https://github.com/joanfabregat/darkroom/releases).
+
 ```sh
 docker run --rm -p 8080:8080 \
   --read-only --tmpfs /tmp:size=4g \
@@ -163,7 +166,7 @@ docker run --rm -p 8080:8080 \
   -e DARKROOM__STORAGE__BUCKET=media \
   -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY \
   -e DARKROOM__AUTH__MODE=bearer -e DARKROOM_AUTH_SECRET \
-  joanfabregat/darkroom:0.1.0-beta.4
+  joanfabregat/darkroom:VERSION
 ```
 
 Deployment examples: [Cloudflare Containers](deploy/cloudflare/) and

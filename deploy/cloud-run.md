@@ -5,7 +5,7 @@ turned on (Cloud Run is reachable from the internet unless you restrict ingress)
 
 ```sh
 gcloud run deploy darkroom \
-  --image REGION-docker.pkg.dev/PROJECT/REPO/darkroom:0.1.0 \
+  --image REGION-docker.pkg.dev/PROJECT/REPO/darkroom:VERSION \
   --region REGION \
   --cpu 2 --memory 8Gi \
   --concurrency 1 \
