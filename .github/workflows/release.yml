@@ -1,0 +1,159 @@
+name: Release
+
+# On every version tag (v1.2.3, v0.1.0-beta.2, …):
+#   - the Docker image (linux/amd64), pushed to GitHub's registry
+#     (ghcr.io/<owner>/darkroom) and, when the DOCKERHUB_USERNAME repository variable
+#     and the DOCKERHUB_TOKEN secret are set, to Docker Hub (<username>/darkroom);
+#   - the darkroom binary for Linux x86_64,
+#     attached to the GitHub release with a SHA256SUMS file.
+# A tag with a '-' (a beta) makes a pre-release and does not move the `latest` tag.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+      ghcr: ${{ steps.v.outputs.ghcr }}
+      dockerhub: ${{ steps.v.outputs.dockerhub }}
+    steps:
+      - id: v
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          case "$version" in *-*) echo "prerelease=true" ;; *) echo "prerelease=false" ;; esac >> "$GITHUB_OUTPUT"
+          echo "ghcr=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          if [ -n "$DOCKERHUB_USERNAME" ]; then
+            echo "dockerhub=docker.io/${DOCKERHUB_USERNAME,,}/darkroom" >> "$GITHUB_OUTPUT"
+          fi
+
+  image:
+    needs: meta
+    runs-on: ubuntu-24.04
+    steps:
+      # actions/checkout cannot fetch from a SHA-256 repository: do it by hand.
+      - name: Checkout
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $auth" fetch -q --depth=1 --no-tags \
+            "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_REF"
+          git checkout -q --detach 'FETCH_HEAD^{commit}'
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - if: needs.meta.outputs.dockerhub != ''
+        uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - id: tags
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          PRERELEASE: ${{ needs.meta.outputs.prerelease }}
+          GHCR: ${{ needs.meta.outputs.ghcr }}
+          DOCKERHUB: ${{ needs.meta.outputs.dockerhub }}
+        run: |
+          {
+            echo "tags<<EOF"
+            for repo in "$GHCR" $DOCKERHUB; do
+              echo "$repo:$VERSION"
+              [ "$PRERELEASE" = true ] || echo "$repo:latest"
+            done
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: runtime
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.meta.outputs.version }}
+            org.opencontainers.image.licenses=MIT
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  binary:
+    needs: meta
+    runs-on: ubuntu-24.04
+    # Built on Debian bookworm, so the binary runs on glibc 2.36 and newer.
+    container: rust:1-bookworm
+    steps:
+      - name: Checkout
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git config --global --add safe.directory "$PWD"
+          git init -q --object-format=sha256 .
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          git -c http.extraheader="AUTHORIZATION: basic $auth" fetch -q --depth=1 --no-tags \
+            "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_REF"
+          git checkout -q --detach 'FETCH_HEAD^{commit}'
+      - name: Build
+        shell: bash
+        run: cargo build --release --locked -p darkroom
+      - name: Smoke test
+        shell: bash
+        run: |
+          ./target/release/darkroom --version
+          ./target/release/darkroom --help >/dev/null
+      - name: Package
+        shell: bash
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          TARGET: x86_64-unknown-linux-gnu
+        run: |
+          name="darkroom-$VERSION-$TARGET"
+          mkdir -p "dist/$name"
+          cp target/release/darkroom LICENSE README.md THIRD_PARTY.md "dist/$name/"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binary-x86_64-unknown-linux-gnu
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  release:
+    needs: [meta, binary, image]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: binary-*
+          merge-multiple: true
+          path: dist
+      - name: Checksums
+        run: cd dist && sha256sum *.tar.gz > SHA256SUMS && cat SHA256SUMS
+      - name: Attach to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ needs.meta.outputs.prerelease }}
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            flags=(--verify-tag --generate-notes --title "darkroom $GITHUB_REF_NAME")
+            [ "$PRERELEASE" = true ] && flags+=(--prerelease)
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" "${flags[@]}"
+          fi
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber dist/*

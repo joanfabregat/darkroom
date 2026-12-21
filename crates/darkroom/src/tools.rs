@@ -258,6 +258,9 @@ fn apply_rlimits(cmd: &mut Command, limits: ProcessLimits) {
         // setrlimit, which is async-signal-safe; it allocates nothing.
         unsafe {
             cmd.pre_exec(move || {
+                // RLIMIT_DATA is only meaningful on Linux; macOS does not enforce it reliably
+                // and may refuse it, which would stop every tool from starting.
+                #[cfg(target_os = "linux")]
                 if memory_bytes > 0 {
                     let rl = libc::rlimit {
                         rlim_cur: memory_bytes as libc::rlim_t,
@@ -267,6 +270,8 @@ fn apply_rlimits(cmd: &mut Command, limits: ProcessLimits) {
                         return Err(std::io::Error::last_os_error());
                     }
                 }
+                #[cfg(not(target_os = "linux"))]
+                let _ = memory_bytes;
                 if cpu_s > 0 {
                     let rl = libc::rlimit {
                         rlim_cur: cpu_s as libc::rlim_t,

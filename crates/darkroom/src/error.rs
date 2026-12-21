@@ -77,6 +77,9 @@ impl JobError {
     pub fn invalid(message: impl Into<String>) -> Self {
         Self::new(ErrorCode::InvalidRequest, message)
     }
+    pub fn source_not_found(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::SourceNotFound, message)
+    }
     pub fn unsupported(message: impl Into<String>) -> Self {
         Self::new(ErrorCode::UnsupportedFormat, message)
     }

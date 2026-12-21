@@ -3,6 +3,7 @@
 //! Original in, web-ready outputs and trustworthy metadata out. See the README.
 
 pub mod api;
+pub mod cli;
 pub mod config;
 pub mod error;
 pub mod job;
