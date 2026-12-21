@@ -125,6 +125,39 @@ Define more, or replace these, in the `[profiles]` section: more widths, WebP,
 a 720p or 4K rendition, other qualities. See the commented examples in
 `config/darkroom.toml`.
 
+## Install
+
+Every release ships the same program two ways:
+
+- **Docker image** for linux/amd64 and linux/arm64, with vips, FFmpeg and
+  ExifTool included: `ghcr.io/joanfabregat/darkroom:<version>`.
+- **Binary** for Linux (x86_64, aarch64) and macOS (Apple Silicon), attached to
+  each [release](https://github.com/joanfabregat/darkroom/releases) with a
+  `SHA256SUMS` file. The binary needs the tools installed next to it, for
+  example `brew install vips ffmpeg exiftool` or
+  `apt install libvips-tools libheif-plugin-libde265 ffmpeg libimage-exiftool-perl`.
+  `darkroom doctor` checks them.
+
+The Docker image pins the tool versions; a binary uses whatever is installed,
+so its outputs can differ slightly.
+
+## Command line
+
+```sh
+darkroom serve                      # the HTTP service (the default)
+darkroom process IMG_0001.HEIC      # outputs in IMG_0001.darkroom/, JSON on stdout
+darkroom process clip.mov --out web/ --profile web-video
+darkroom doctor                     # are vips, ffmpeg, ffprobe and exiftool usable?
+```
+
+`process` runs exactly the job the API runs and prints the same JSON response,
+with output keys as file names in the output directory. Without `--profile` it
+picks `web-photo` or `web-video` from the file. Profiles and limits come from
+`--config` or `$DARKROOM_CONFIG`; storage and auth settings are ignored. It
+exits with 0 on success and 1 on a job error (with the error JSON on stdout).
+
+With Docker: `docker run --rm -v "$PWD:/w" -w /w ghcr.io/joanfabregat/darkroom process photo.jpg`.
+
 ## Running it
 
 ```sh
