@@ -25,30 +25,42 @@ RUN apt-get update \
       tini \
  && rm -rf /var/lib/apt/lists/*
 
-# ---------------------------------------------------------------- build
-FROM rust:1-slim-${DEBIAN} AS build
+# ---------------------------------------------------------------- deps
+# The dependencies alone, against empty sources. This layer (and the compiled
+# dependencies built on it below) stays cached until Cargo.toml or Cargo.lock
+# changes, so a code change only recompiles darkroom itself.
+FROM rust:1-slim-${DEBIAN} AS deps
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
+COPY crates/darkroom/Cargo.toml crates/darkroom/
+RUN mkdir -p crates/darkroom/src crates/darkroom/tests \
+ && echo 'fn main() {}' > crates/darkroom/src/main.rs \
+ && touch crates/darkroom/src/lib.rs \
+ && cargo fetch --locked
+
+# ---------------------------------------------------------------- build
+FROM deps AS build
+RUN cargo build --release --locked -p darkroom
 COPY crates crates
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/src/target \
-    cargo build --release --locked -p darkroom \
+# COPY keeps the files' original times; make them newer than the placeholders.
+RUN find crates -name '*.rs' -exec touch {} + \
+ && cargo build --release --locked -p darkroom \
  && cp target/release/darkroom /usr/local/bin/darkroom
 
 # ---------------------------------------------------------------- test
 # The tools plus a Rust toolchain: runs every test, including the ones that need
 # vips, ffmpeg and exiftool (gated by DARKROOM_E2E=1).
 FROM tools AS test
-COPY --from=build /usr/local/cargo /usr/local/cargo
-COPY --from=build /usr/local/rustup /usr/local/rustup
-ENV PATH=/usr/local/cargo/bin:$PATH RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev && rm -rf /var/lib/apt/lists/*
+COPY --from=deps /usr/local/cargo /usr/local/cargo
+COPY --from=deps /usr/local/rustup /usr/local/rustup
+ENV PATH=/usr/local/cargo/bin:$PATH RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo
 WORKDIR /src
-COPY Cargo.toml Cargo.lock ./
+COPY --from=deps /src /src
+RUN cargo test --locked --workspace --no-run
 COPY crates crates
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/src/target \
-    DARKROOM_E2E=1 cargo test --locked --workspace --no-fail-fast -- --nocapture
+RUN find crates -name '*.rs' -exec touch {} + \
+ && DARKROOM_E2E=1 cargo test --locked --workspace --no-fail-fast -- --nocapture
 
 # ---------------------------------------------------------------- runtime
 FROM tools AS runtime

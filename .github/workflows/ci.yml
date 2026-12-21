@@ -110,8 +110,8 @@ jobs:
           target: test
           platforms: linux/amd64
           push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=test
+          cache-to: type=gha,mode=max,scope=test
       - name: Runtime image
         uses: docker/build-push-action@v6
         with:
@@ -121,7 +121,8 @@ jobs:
           push: false
           load: true
           tags: darkroom:ci
-          cache-from: type=gha
+          cache-from: type=gha,scope=runtime
+          cache-to: type=gha,mode=max,scope=runtime
       - name: Smoke test (read-only root, non-root, /healthz)
         run: |
           mkdir -p /tmp/store && chmod 777 /tmp/store
