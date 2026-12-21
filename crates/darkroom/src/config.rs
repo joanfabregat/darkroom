@@ -50,6 +50,9 @@ pub struct ServerConfig {
     pub shutdown_grace_s: u64,
     /// Maximum size of a request body (the JSON job request).
     pub max_body_bytes: usize,
+    /// How long a client may take to send the request body. A slow or stalled
+    /// client is answered `400 invalid_request` instead of holding the connection.
+    pub body_timeout_s: u64,
 }
 
 impl Default for ServerConfig {
@@ -59,6 +62,7 @@ impl Default for ServerConfig {
             max_concurrent_jobs: 1,
             shutdown_grace_s: 300,
             max_body_bytes: 64 * 1024,
+            body_timeout_s: 30,
         }
     }
 }
@@ -261,6 +265,9 @@ impl Config {
         let bad = |m: String| Err(ConfigError::Invalid(m));
         if self.server.max_concurrent_jobs == 0 {
             return bad("server.max_concurrent_jobs must be at least 1".into());
+        }
+        if self.server.body_timeout_s == 0 {
+            return bad("server.body_timeout_s must be at least 1".into());
         }
         match self.storage.backend {
             StorageBackend::S3 if self.storage.bucket.as_deref().unwrap_or("").is_empty() => {

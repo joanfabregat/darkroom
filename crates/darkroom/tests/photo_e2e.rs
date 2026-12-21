@@ -346,6 +346,37 @@ async fn avif_input_with_alpha_round_trips() {
     assert!(r.thumbhash.is_none());
 }
 
+#[tokio::test]
+async fn webp_tiff_and_gif_inputs_are_converted() {
+    if !enabled() {
+        return;
+    }
+    for ext in ["webp", "tiff", "gif"] {
+        let env = Env::new();
+        let d = env.gen_path();
+        let rgb = pattern(&d, "rgb.v", 600, 400);
+        let file = p(&d, &format!("in.{ext}"));
+        sh("vips", &["copy", &rgb, &file]);
+        let input = env.input(&file);
+        let r = env
+            .run(
+                &input,
+                &set(&[300], &[ImageFormat::Avif, ImageFormat::Jpeg]),
+                "",
+                true,
+            )
+            .await
+            .unwrap_or_else(|e| panic!("{ext}: {e:?}"));
+        assert_eq!((r.width, r.height), (600, 400), "{ext}");
+        assert_eq!(r.images.len(), 2, "{ext}");
+        assert!(
+            r.images.iter().all(|i| (i.width, i.height) == (300, 200)),
+            "{ext}"
+        );
+        assert!(r.thumbhash.is_some(), "{ext}");
+    }
+}
+
 /// An upright `w`×`h` grey image with a red disc centred at (`cx`, `cy`), rotated
 /// back for storage so that EXIF `orientation` shows it upright again (1, 3, 6 or 8),
 /// saved as JPEG with that orientation.

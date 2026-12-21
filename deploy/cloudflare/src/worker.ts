@@ -32,9 +32,9 @@ export class Darkroom extends Container<Env> {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    // Only accept calls from your own code (e.g. a service binding or a queue
-    // consumer in the same Worker). Never expose this fetch handler publicly
-    // without authentication.
+    // Only reachable through a service binding: wrangler.jsonc turns off the
+    // workers.dev and preview URLs and sets no routes. Never add a public route
+    // without turning on darkroom's bearer or hmac authentication.
     const url = new URL(request.url);
     if (url.pathname !== "/v1/jobs" && url.pathname !== "/healthz") {
       return new Response("not found", { status: 404 });

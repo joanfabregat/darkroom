@@ -266,6 +266,7 @@ fn rendition_job(
         }
         None => push(&mut a, &["-an"]),
     }
+    push(&mut a, &["-t", &num(src.max_encode_s)]);
     mp4_tail(&mut a, &path);
     EncodeJob {
         file_name,
@@ -488,6 +489,9 @@ mod tests {
         assert!(has_pair(&a, "-maxrate", "6M"));
         assert!(has_pair(&a, "-bufsize", "12M"));
         assert!(has_pair(&a, "-preset", "medium"));
+        // Output capped at the duration limit, whatever the container claims.
+        assert!(has_pair(&a, "-t", "600"));
+        assert!(a.iter().position(|x| x == "-t") > a.iter().position(|x| x == "-i"));
         assert!(has_pair(&a, "-threads", "2")); // decoder
         assert!(has_pair(&a, "-threads", "3")); // encoder
         let vf = val(&a, "-vf");

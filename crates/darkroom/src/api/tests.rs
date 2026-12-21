@@ -368,6 +368,35 @@ async fn body_over_limit_is_400() {
 }
 
 #[tokio::test]
+async fn stalled_body_times_out_with_400() {
+    use futures::StreamExt;
+    let mut state = test_state(AuthMode::None, 1);
+    Arc::get_mut(&mut state)
+        .unwrap()
+        .config
+        .server
+        .body_timeout_s = 1;
+    let app = router_with_runner(state.clone(), ok_runner());
+    // Half a request, then nothing.
+    let chunks =
+        futures::stream::iter([Ok::<_, std::io::Error>(bytes::Bytes::from("{\"job_id\":"))])
+            .chain(futures::stream::pending());
+    let req = post().body(Body::from_stream(chunks)).unwrap();
+    let started = std::time::Instant::now();
+    let r = send(app, req).await;
+    assert_error(&r, 400, "invalid_request", None);
+    assert!(
+        r.1["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("within 1 s")
+    );
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    // No permit was taken.
+    assert_eq!(state.jobs.available_permits(), 1);
+}
+
+#[tokio::test]
 async fn invalid_job_id_is_400_with_null_job_id() {
     for id in ["", "has space", "a/b", "é", &"a".repeat(129)] {
         let mut body = valid_body();

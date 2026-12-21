@@ -4,6 +4,11 @@
   "name": "darkroom",
   "main": "src/worker.ts",
   "compatibility_date": "2026-12-01",
+  // darkroom runs with auth "none" here, so this Worker must not be reachable from
+  // the internet: no workers.dev URL, no preview URLs, no routes. Call it from your
+  // own Worker through a service binding.
+  "workers_dev": false,
+  "preview_urls": false,
   "containers": [
     {
       "class_name": "Darkroom",
