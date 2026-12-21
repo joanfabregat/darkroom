@@ -1,0 +1,21 @@
+/tmp/darkroom/job-2/source: 5712x4284 uchar, 3 bands, srgb, heifload
+width: 5712
+height: 4284
+bands: 3
+format: uchar
+coding: none
+interpretation: srgb
+xoffset: 0
+yoffset: 0
+xres: 2.834646
+yres: 2.834646
+filename: /tmp/darkroom/job-2/source
+vips-loader: heifload
+n-pages: 1
+heif-primary: 0
+heif-compression: hevc
+heif-bitdepth: 8
+icc-profile-data: 536 bytes of binary data
+exif-data: 2742 bytes of binary data
+xmp-data: 1203 bytes of binary data
+resolution-unit: in

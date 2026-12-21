@@ -1,0 +1,15 @@
+/tmp/darkroom/job-3/source: 640x480 ushort, 4 bands, rgb16, pngload
+width: 640
+height: 480
+bands: 4
+format: ushort
+coding: none
+interpretation: rgb16
+xoffset: 0
+yoffset: 0
+xres: 2.834646
+yres: 2.834646
+filename: /tmp/darkroom/job-3/source
+vips-loader: pngload
+bits-per-sample: 16
+interlaced: 0
