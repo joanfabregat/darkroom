@@ -17,6 +17,9 @@
 //!    needed, then one `vips copy`/`vips flatten` per output format with saver options
 //!    (`keep=icc` strips EXIF, XMP, IPTC, GPS and orientation). Two units at a time.
 //! 4. Thumbhash: ≤100×100 sRGB RGBA thumbnail, `rawsave`, then the `thumbhash` crate.
+//!    Focal point: ≤400×400 sRGB thumbnail, then `vips smartcrop --interesting
+//!    attention`, which prints the centre of attention; the image centre if it gives
+//!    none.
 //! 5. One `vipsheader` over all outputs for their real sizes.
 //!
 //! Colour: JPEG is converted to sRGB and carries libvips' built-in sRGB profile
@@ -38,6 +41,7 @@ use futures::stream::{self, StreamExt, TryStreamExt};
 use crate::error::JobError;
 use crate::pipeline::PipelineCtx;
 use crate::profile::{ImageFormat, ImageQuality, ImageSet, effective_widths};
+use crate::schema::FocalPoint;
 use crate::tools::{Tool, ToolError, ToolOutput, arg_path};
 
 pub use header::{Summary, VipsHeader, parse_all as parse_vipsheader_all};
@@ -72,6 +76,8 @@ pub struct PhotoResult {
     pub images: Vec<EncodedImage>,
     /// Base64 thumbhash, when asked for.
     pub thumbhash: Option<String>,
+    /// Where the subject is, as fractions of the rotated image.
+    pub focal_point: FocalPoint,
     /// Milliseconds spent inspecting and decoding the input (`vipsheader` and
     /// `autorot` to the `.v` file). The rest of the pipeline counts as encoding.
     pub decode_ms: u64,
@@ -82,6 +88,9 @@ pub struct PhotoResult {
 const PARALLEL_UNITS: usize = 2;
 /// libvips worker threads per process.
 const VIPS_CONCURRENCY: &str = "2";
+/// Longest side of the thumbnail the focal point is computed on: plenty for
+/// libvips' attention analysis, which downsamples further anyway.
+const FOCAL_MAX_SIDE: u32 = 400;
 
 /// Which part of the pipeline a tool ran in, for error mapping.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -202,11 +211,13 @@ enum Unit {
         formats: Vec<ImageFormat>,
     },
     Thumbhash,
+    FocalPoint,
 }
 
 enum UnitOut {
     Images(Vec<EncodedImage>),
     Thumbhash(String),
+    FocalPoint(FocalPoint),
 }
 
 /// Process the still image at `input` into `set`. `name_prefix` is `""` for photos and
@@ -333,6 +344,7 @@ async fn decode_and_encode(
     if want_thumbhash {
         units.push(Unit::Thumbhash);
     }
+    units.push(Unit::FocalPoint);
     let outs: Vec<UnitOut> = stream::iter(units.into_iter().map(|u| run_unit(job, u)))
         .buffer_unordered(PARALLEL_UNITS)
         .try_collect()
@@ -340,10 +352,12 @@ async fn decode_and_encode(
 
     let mut images = Vec::new();
     let mut thumbhash = None;
+    let mut focal_point = FocalPoint::CENTER;
     for o in outs {
         match o {
             UnitOut::Images(v) => images.extend(v),
             UnitOut::Thumbhash(t) => thumbhash = Some(t),
+            UnitOut::FocalPoint(p) => focal_point = p,
         }
     }
 
@@ -378,6 +392,7 @@ async fn decode_and_encode(
         hdr: false,
         images,
         thumbhash,
+        focal_point,
         decode_ms,
     })
 }
@@ -392,6 +407,54 @@ async fn run_unit(job: &Job<'_>, unit: Unit) -> Result<UnitOut, JobError> {
             .await
             .map(UnitOut::Images),
         Unit::Thumbhash => thumbhash(job).await.map(UnitOut::Thumbhash),
+        Unit::FocalPoint => Ok(UnitOut::FocalPoint(focal_point(job).await)),
+    }
+}
+
+/// The centre of attention of the decoded (upright) image. Never fails the job: any
+/// problem gives the image centre, with `source: center`.
+async fn focal_point(job: &Job<'_>) -> FocalPoint {
+    let small = job.scratch("focal.v");
+    let cropped = job.scratch("focal-crop.v");
+    let result = async {
+        job.run(
+            Tool::Vips,
+            args::thumbnail_args(
+                &job.decoded,
+                &small,
+                FOCAL_MAX_SIDE,
+                Some(FOCAL_MAX_SIDE),
+                ColourTarget::Srgb,
+            ),
+            Stage::Resize,
+            "cannot make the focal point thumbnail",
+        )
+        .await?;
+        let s = job.summary(&small, Stage::Encode).await?;
+        let out = job
+            .run(
+                Tool::Vips,
+                args::smartcrop_args(&small, &cropped, s.width, s.height),
+                Stage::Encode,
+                "cannot find the focal point",
+            )
+            .await?;
+        Ok::<_, JobError>(
+            args::parse_attention(&String::from_utf8_lossy(&out.stdout))
+                .and_then(|(x, y)| FocalPoint::from_pixels(x, y, s.width, s.height)),
+        )
+    }
+    .await;
+    for p in [&small, &cropped] {
+        let _ = tokio::fs::remove_file(p).await;
+    }
+    match result {
+        Ok(Some(p)) => p,
+        Ok(None) => FocalPoint::CENTER,
+        Err(e) => {
+            tracing::warn!(error = %e.message, "focal point analysis failed, using the centre");
+            FocalPoint::CENTER
+        }
     }
 }
 

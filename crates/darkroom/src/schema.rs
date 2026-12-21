@@ -1,4 +1,4 @@
-//! Request and response bodies of `POST /v1/jobs` (contract v1 with amendments 1 and 2).
+//! Request and response bodies of `POST /v1/jobs` (contract v1 with amendments 1 to 4).
 //!
 //! Field names and nullability here are the contract the callers build against:
 //! change them only after agreeing the change on the tracking issue.
@@ -125,6 +125,59 @@ pub struct VideoInfo {
 pub struct Placeholder {
     /// Base64 (standard alphabet, padded) thumbhash, or null when the profile disables it.
     pub thumbhash: Option<String>,
+    /// Where the subject is, for crops that differ from the original aspect ratio
+    /// (amendment 4). Of the photo, or of the poster for a video.
+    pub focal_point: FocalPoint,
+}
+
+/// A point of the output image (after rotation), as fractions of its width and height
+/// from the top-left corner.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct FocalPoint {
+    pub x: f64,
+    pub y: f64,
+    pub source: FocalSource,
+}
+
+impl FocalPoint {
+    /// The image centre: the fallback when no analysis gives a point.
+    pub const CENTER: Self = Self {
+        x: 0.5,
+        y: 0.5,
+        source: FocalSource::Center,
+    };
+
+    /// The point at pixel (`px`, `py`) of a `width`×`height` image, rounded to three
+    /// decimals and kept inside the image. `None` for an empty image.
+    pub fn from_pixels(px: u32, py: u32, width: u32, height: u32) -> Option<Self> {
+        if width == 0 || height == 0 {
+            return None;
+        }
+        let frac = |p: u32, size: u32| {
+            let f = (f64::from(p.min(size)) / f64::from(size)).clamp(0.0, 1.0);
+            (f * 1000.0).round() / 1000.0
+        };
+        Some(Self {
+            x: frac(px, width),
+            y: frac(py, height),
+            source: FocalSource::Attention,
+        })
+    }
+}
+
+impl Default for FocalPoint {
+    fn default() -> Self {
+        Self::CENTER
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FocalSource {
+    /// libvips' attention analysis (edges, skin tones, saturated colours).
+    Attention,
+    /// No analysis result: the image centre.
+    Center,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -215,4 +268,31 @@ pub fn sort_outputs(outputs: &mut [Output]) {
             .then(a.width.cmp(&b.width))
             .then(a.format.cmp(&b.format))
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn focal_point_from_pixels() {
+        let p = FocalPoint::from_pixels(300, 103, 400, 300).unwrap();
+        assert_eq!((p.x, p.y, p.source), (0.75, 0.343, FocalSource::Attention));
+        // Kept inside the image.
+        let p = FocalPoint::from_pixels(500, 0, 400, 300).unwrap();
+        assert_eq!((p.x, p.y), (1.0, 0.0));
+        assert_eq!(FocalPoint::from_pixels(1, 1, 0, 300), None);
+    }
+
+    #[test]
+    fn focal_point_json() {
+        let json = serde_json::to_value(Placeholder::default()).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "thumbhash": null,
+                "focal_point": { "x": 0.5, "y": 0.5, "source": "center" }
+            })
+        );
+    }
 }

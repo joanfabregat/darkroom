@@ -297,6 +297,7 @@ impl Processed {
                     md,
                     Placeholder {
                         thumbhash: photo.thumbhash,
+                        focal_point: photo.focal_point,
                     },
                     meta.warnings,
                 )
@@ -317,6 +318,7 @@ impl Processed {
                     md,
                     Placeholder {
                         thumbhash: video.poster.thumbhash,
+                        focal_point: video.poster.focal_point,
                     },
                     warnings,
                 )

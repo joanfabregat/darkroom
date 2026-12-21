@@ -252,6 +252,33 @@ pub fn rawsave_args(src: &Path, out: &Path) -> Vec<OsString> {
     vec!["rawsave".into(), src.into(), out.into()]
 }
 
+/// `vips smartcrop IN OUT W H --interesting attention --attention-x --attention-y`:
+/// prints the centre of attention of `IN` (in its pixels) as two lines. The crop is
+/// the whole image, so `OUT` is only a by-product.
+pub fn smartcrop_args(src: &Path, out: &Path, width: u32, height: u32) -> Vec<OsString> {
+    let mut v = vec!["smartcrop".into(), src.into(), out.into()];
+    v.extend(os(&[
+        &width.to_string(),
+        &height.to_string(),
+        "--interesting",
+        "attention",
+        "--attention-x",
+        "--attention-y",
+    ]));
+    v
+}
+
+/// Parse `smartcrop`'s printed `attention-x` and `attention-y`. `None` when the output
+/// is not two numbers, or is (0, 0): libvips reports that when nothing stands out,
+/// for example in a flat image.
+pub fn parse_attention(stdout: &str) -> Option<(u32, u32)> {
+    let mut nums = stdout.split_whitespace().map(|s| s.parse::<u32>());
+    let (Some(Ok(x)), Some(Ok(y)), None) = (nums.next(), nums.next(), nums.next()) else {
+        return None;
+    };
+    (x, y).ne(&(0, 0)).then_some((x, y))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -538,5 +565,32 @@ mod tests {
             ])),
             ["/w/a", "/w/b"]
         );
+        assert_eq!(
+            strs(&smartcrop_args(i, o, 400, 300)),
+            [
+                "smartcrop",
+                "/w/in",
+                "/w/out.v",
+                "400",
+                "300",
+                "--interesting",
+                "attention",
+                "--attention-x",
+                "--attention-y"
+            ]
+        );
+    }
+
+    #[test]
+    fn attention_output() {
+        assert_eq!(parse_attention("300\n103\n"), Some((300, 103)));
+        assert_eq!(parse_attention("0\n253\n"), Some((0, 253)));
+        // Nothing stands out.
+        assert_eq!(parse_attention("0\n0\n"), None);
+        assert_eq!(parse_attention(""), None);
+        assert_eq!(parse_attention("300\n"), None);
+        assert_eq!(parse_attention("1\n2\n3\n"), None);
+        assert_eq!(parse_attention("-1\n2\n"), None);
+        assert_eq!(parse_attention("x\ny\n"), None);
     }
 }
