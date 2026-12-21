@@ -155,6 +155,11 @@ async fn photo_jpeg_rotated_with_metadata() {
     let cam = m.camera.as_ref().expect("camera");
     assert_eq!(cam.make.as_deref(), Some("TestMake"));
     assert!(res.placeholder.thumbhash.is_some());
+    let fp = res.placeholder.focal_point;
+    assert!(
+        (0.0..=1.0).contains(&fp.x) && (0.0..=1.0).contains(&fp.y),
+        "{fp:?}"
+    );
 
     // 2400 is not below 2000 px, so 400/800/1600 × avif/jpeg.
     let widths: Vec<(u32, &str)> = res

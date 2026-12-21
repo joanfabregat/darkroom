@@ -345,3 +345,117 @@ async fn avif_input_with_alpha_round_trips() {
     assert!(r.images.iter().all(|i| (i.width, i.height) == (320, 240)));
     assert!(r.thumbhash.is_none());
 }
+
+/// An upright `w`×`h` grey image with a red disc centred at (`cx`, `cy`), rotated
+/// back for storage so that EXIF `orientation` shows it upright again (1, 3, 6 or 8),
+/// saved as JPEG with that orientation.
+fn subject_jpeg(dir: &Path, w: u32, h: u32, cx: u32, cy: u32, orientation: u16) -> String {
+    let black = p(dir, "black.v");
+    let grey = p(dir, "grey.v");
+    sh(
+        "vips",
+        &[
+            "black",
+            &black,
+            &w.to_string(),
+            &h.to_string(),
+            "--bands",
+            "3",
+        ],
+    );
+    sh("vips", &["linear", &black, &grey, "1", "128", "--uchar"]);
+    let r = (w.min(h) / 8).to_string();
+    sh(
+        "vips",
+        &[
+            "draw_circle",
+            &grey,
+            "255 0 0",
+            &cx.to_string(),
+            &cy.to_string(),
+            &r,
+            "--fill",
+        ],
+    );
+    let upright = p(dir, "upright.v");
+    sh(
+        "vips",
+        &["copy", &grey, &upright, "--interpretation", "srgb"],
+    );
+    // Stored = the rotation that the orientation undoes.
+    let stored = p(dir, "stored.v");
+    match orientation {
+        1 => sh("vips", &["copy", &upright, &stored]),
+        3 => sh("vips", &["rot", &upright, &stored, "d180"]),
+        6 => sh("vips", &["rot", &upright, &stored, "d270"]),
+        8 => sh("vips", &["rot", &upright, &stored, "d90"]),
+        o => panic!("orientation {o}"),
+    };
+    let out = p(dir, &format!("subject-{orientation}.jpg"));
+    sh("vips", &["copy", &stored, &out]);
+    if orientation != 1 {
+        set_jpeg_orientation(&out, orientation);
+    }
+    out
+}
+
+fn assert_near(actual: f64, expected: f64, what: &str) {
+    assert!(
+        (actual - expected).abs() <= 0.1,
+        "{what}: {actual}, expected about {expected}"
+    );
+}
+
+#[tokio::test]
+async fn focal_point_finds_an_off_centre_subject_after_rotation() {
+    if !enabled() {
+        return;
+    }
+    use darkroom::schema::FocalSource;
+    // Upright: 400×600 portrait, subject in the top-right quarter.
+    for orientation in [1, 6, 8, 3] {
+        let env = Env::new();
+        let src = subject_jpeg(&env.gen_path(), 400, 600, 300, 120, orientation);
+        let input = env.input(&src);
+        let r = env
+            .run(&input, &set(&[200], &[ImageFormat::Jpeg]), "", false)
+            .await
+            .unwrap();
+        assert_eq!((r.width, r.height), (400, 600), "orientation {orientation}");
+        let fp = r.focal_point;
+        assert_eq!(
+            fp.source,
+            FocalSource::Attention,
+            "orientation {orientation}"
+        );
+        assert_near(fp.x, 0.75, &format!("x, orientation {orientation}"));
+        assert_near(fp.y, 0.2, &format!("y, orientation {orientation}"));
+        // Scratch files are cleaned up.
+        let mut left: Vec<String> = std::fs::read_dir(env.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["source", "w200.jpg"]);
+    }
+}
+
+#[tokio::test]
+async fn focal_point_of_a_flat_image_is_the_centre() {
+    if !enabled() {
+        return;
+    }
+    use darkroom::schema::FocalPoint;
+    let env = Env::new();
+    let dir = env.gen_path();
+    let black = p(&dir, "black.v");
+    sh("vips", &["black", &black, "300", "200", "--bands", "3"]);
+    let src = p(&dir, "flat.png");
+    sh("vips", &["copy", &black, &src, "--interpretation", "srgb"]);
+    let input = env.input(&src);
+    let r = env
+        .run(&input, &set(&[100], &[ImageFormat::Jpeg]), "", false)
+        .await
+        .unwrap();
+    assert_eq!(r.focal_point, FocalPoint::CENTER);
+}

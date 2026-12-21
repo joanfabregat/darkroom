@@ -21,7 +21,8 @@ back to storage and returns clean, normalised metadata as JSON.
 
 - Photos (JPEG, PNG, WebP, AVIF, TIFF, GIF, iPhone and Samsung HEIC/HEIF) become
   resized AVIF and JPEG files, upright, colour-managed and stripped of all
-  metadata, plus a [thumbhash](https://evanw.github.io/thumbhash/) placeholder.
+  metadata, plus a [thumbhash](https://evanw.github.io/thumbhash/) placeholder
+  and a focal point for cropping.
 - Videos (MOV and MP4 in HEVC or H.264, including iPhone 10-bit HDR and Dolby
   Vision 8.4, and anything else FFmpeg reads) become a 1080p H.264 MP4 with
   `+faststart`, tone-mapped to SDR, plus a poster image and a short silent
@@ -59,7 +60,23 @@ Content-Type: application/json
 ```
 
 A `200` response lists every file written (`outputs`, with role, key, format,
-size) and the metadata. Errors have a stable `code` and a `retryable` flag:
+size), the metadata, and a `placeholder` for the photo or the video's poster:
+
+```json
+"placeholder": {
+  "thumbhash": "3OcRJYB4d3h/iIeHeEh3eIhw+j3A",
+  "focal_point": { "x": 0.42, "y": 0.31, "source": "attention" }
+}
+```
+
+`focal_point` says where the subject is, so a crop to another aspect ratio (a
+square tile, for example) can aim at it, such as with CSS
+`object-position: 42% 31%`. `x` and `y` are fractions of the upright image from
+its top-left corner. `source` is `attention` when libvips' attention analysis
+found the point, and `center` (0.5, 0.5) when it found nothing, as in a flat
+image.
+
+Errors have a stable `code` and a `retryable` flag:
 
 | HTTP | `code` | retry? |
 |---|---|---|

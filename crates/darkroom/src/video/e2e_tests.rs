@@ -356,4 +356,9 @@ async fn full_process_with_photo_pipeline() {
     assert_eq!(r.videos.len(), 2);
     assert!(!r.poster.images.is_empty());
     assert!(r.poster.thumbhash.is_some());
+    let fp = r.poster.focal_point;
+    assert!(
+        (0.0..=1.0).contains(&fp.x) && (0.0..=1.0).contains(&fp.y),
+        "{fp:?}"
+    );
 }
