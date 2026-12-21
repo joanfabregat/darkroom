@@ -53,28 +53,6 @@ jobs:
       # docker job, inside the same tools as the runtime image.
       - run: cargo test --workspace --locked
 
-  # The release also ships binaries for these: catch build problems before tagging.
-  platforms:
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [macos-latest]
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - name: Checkout
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          git init -q --object-format=sha256 .
-          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
-          git -c http.extraheader="AUTHORIZATION: basic $auth" fetch -q --depth=1 --no-tags \
-            "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_REF"
-          git checkout -q --detach FETCH_HEAD
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo test --workspace --locked
-      - run: cargo run --locked -q -- --version
-
   deny:
     runs-on: ubuntu-latest
     steps:

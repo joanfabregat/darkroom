@@ -4,7 +4,7 @@ name: Release
 #   - the Docker image (linux/amd64), pushed to GitHub's registry
 #     (ghcr.io/<owner>/darkroom) and, when the DOCKERHUB_USERNAME repository variable
 #     and the DOCKERHUB_TOKEN secret are set, to Docker Hub (<username>/darkroom);
-#   - the darkroom binary for Linux (x86_64) and macOS (Apple Silicon),
+#   - the darkroom binary for Linux x86_64,
 #     attached to the GitHub release with a SHA256SUMS file.
 # A tag with a '-' (a beta) makes a pre-release and does not move the `latest` tag.
 
@@ -96,18 +96,9 @@ jobs:
 
   binary:
     needs: meta
-    strategy:
-      matrix:
-        include:
-          # Built on Debian bookworm, so the Linux binaries run on glibc 2.36 and newer.
-          - target: x86_64-unknown-linux-gnu
-            runner: ubuntu-24.04
-            container: rust:1-bookworm
-          - target: aarch64-apple-darwin
-            runner: macos-latest
-            container: ""
-    runs-on: ${{ matrix.runner }}
-    container: ${{ matrix.container || null }}
+    runs-on: ubuntu-24.04
+    # Built on Debian bookworm, so the binary runs on glibc 2.36 and newer.
+    container: rust:1-bookworm
     steps:
       - name: Checkout
         shell: bash
@@ -120,8 +111,6 @@ jobs:
           git -c http.extraheader="AUTHORIZATION: basic $auth" fetch -q --depth=1 --no-tags \
             "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_REF"
           git checkout -q --detach 'FETCH_HEAD^{commit}'
-      - if: runner.os == 'macOS'
-        uses: dtolnay/rust-toolchain@stable
       - name: Build
         shell: bash
         run: cargo build --release --locked -p darkroom
@@ -134,7 +123,7 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ needs.meta.outputs.version }}
-          TARGET: ${{ matrix.target }}
+          TARGET: x86_64-unknown-linux-gnu
         run: |
           name="darkroom-$VERSION-$TARGET"
           mkdir -p "dist/$name"
@@ -142,7 +131,7 @@ jobs:
           tar -C dist -czf "dist/$name.tar.gz" "$name"
       - uses: actions/upload-artifact@v4
         with:
-          name: binary-${{ matrix.target }}
+          name: binary-x86_64-unknown-linux-gnu
           path: dist/*.tar.gz
           if-no-files-found: error
 

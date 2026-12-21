@@ -127,15 +127,15 @@ a 720p or 4K rendition, other qualities. See the commented examples in
 
 ## Install
 
-Every release ships the same program two ways:
+Every release ships the same program two ways, both for Linux x86_64:
 
-- **Docker image** for linux/amd64, with vips, FFmpeg and
-  ExifTool included: `ghcr.io/joanfabregat/darkroom:<version>`.
-- **Binary** for Linux (x86_64) and macOS (Apple Silicon), attached to
-  each [release](https://github.com/joanfabregat/darkroom/releases) with a
-  `SHA256SUMS` file. The binary needs the tools installed next to it, for
-  example `brew install vips ffmpeg exiftool` or
-  `apt install libvips-tools libheif-plugin-libde265 ffmpeg libimage-exiftool-perl`.
+- **Docker image** with vips, FFmpeg and ExifTool included:
+  `ghcr.io/joanfabregat/darkroom:<version>`, also on Docker Hub as
+  `joanfabregat/darkroom:<version>`.
+- **Binary** attached to each
+  [release](https://github.com/joanfabregat/darkroom/releases) with a
+  `SHA256SUMS` file. It needs the tools installed next to it, for example
+  `apt install libvips-tools libheif-plugin-libde265 ffmpeg libimage-exiftool-perl`;
   `darkroom doctor` checks them.
 
 The Docker image pins the tool versions; a binary uses whatever is installed,
