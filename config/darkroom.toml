@@ -12,6 +12,7 @@ listen = "0.0.0.0:8080"
 max_concurrent_jobs = 1   # extra requests get 503 busy
 shutdown_grace_s = 300    # let a running job finish on SIGTERM
 max_body_bytes = 65536
+body_timeout_s = 30      # a client that has not sent its whole body by then gets 400
 
 [auth]
 mode = "none"             # none | bearer | hmac

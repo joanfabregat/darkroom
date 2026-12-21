@@ -110,10 +110,13 @@ Rules worth knowing:
 - `bearer`: `Authorization: Bearer <secret>`.
 - `hmac`: send `X-Darkroom-Timestamp: <unix seconds>` and
   `X-Darkroom-Signature: v1=<hex(HMAC-SHA256(secret, timestamp + "." + raw_body))>`.
-  Timestamps more than 300 s off are rejected.
+  Timestamps more than 300 s off are rejected (`auth.hmac_tolerance_s`). A signed
+  request can be replayed within that window; replaying it runs the same job
+  again, so keep the transport encrypted.
 
 The secret comes from the `DARKROOM_AUTH_SECRET` environment variable (at least
-16 bytes).
+16 bytes); darkroom refuses to start without one when authentication is on.
+`/healthz` stays open in every mode and reveals the darkroom and tool versions.
 
 ## Configuration
 
@@ -160,7 +163,7 @@ docker run --rm -p 8080:8080 \
   -e DARKROOM__STORAGE__BUCKET=media \
   -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY \
   -e DARKROOM__AUTH__MODE=bearer -e DARKROOM_AUTH_SECRET \
-  joanfabregat/darkroom:0.1.0-beta.2
+  joanfabregat/darkroom:0.1.0-beta.4
 ```
 
 Deployment examples: [Cloudflare Containers](deploy/cloudflare/) and
@@ -181,8 +184,25 @@ darkroom decodes files from untrusted sources. Treat every input as hostile:
 - Give it **only the network access the storage needs**, and storage credentials
   that can only read the source prefix and write the output prefix.
 - Expose it only on a private network, or turn on `bearer`/`hmac` authentication.
-- Every decoder runs as a separate process, without a shell. ImageMagick is not
-  used.
+  Put it behind a load balancer or proxy (Cloud Run and Cloudflare already are):
+  darkroom bounds the request body (`server.max_body_bytes`,
+  `server.body_timeout_s`) but has no timeout for slow request headers.
+
+What darkroom does with each input:
+
+- It identifies the file from its first bytes and only hands known photo and
+  video formats to a tool. RAW, SVG, playlists and other text formats are
+  rejected.
+- Every decoder runs as a separate process, without a shell, with a clean
+  environment, a wall-clock timeout, memory and CPU limits, no core dumps, and
+  a cap on how much output it may print. ImageMagick is not used.
+- libvips only gets its fuzzed loaders (`VIPS_BLOCK_UNTRUSTED`). FFmpeg may only
+  read local files (`-protocol_whitelist file`) through an allow-list of
+  demuxers, so a crafted file cannot make it open URLs, playlists or other
+  files. Encodes stop at `limits.max_video_duration_s`, whatever the file
+  claims about its own length.
+- Each job works in its own private directory, which is deleted when the job
+  ends, even when it fails. Outputs keep no metadata except the colour profile.
 
 ## Development
 

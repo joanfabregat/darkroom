@@ -315,4 +315,20 @@ mod tests {
         assert!(is_unsupported(b"hello world"));
         assert!(is_unsupported(b"<svg xmlns"));
     }
+
+    #[test]
+    fn text_formats_that_reference_other_files_are_rejected() {
+        // Playlists, concat lists, SVG and HTML can point decoders at other files or
+        // URLs. None of them is ever handed to a tool.
+        for head in [
+            &b"#EXTM3U\n#EXT-X-VERSION:3\n"[..],
+            b"ffconcat version 1.0\nfile '/etc/passwd'\n",
+            b"<?xml version=\"1.0\"?><svg xmlns=\"http://www.w3.org/2000/svg\">",
+            b"<!DOCTYPE html><img src=x>",
+            b"[playlist]\nFile1=http://example.com/x\n",
+            b"P6\n4 4\n255\n",
+        ] {
+            assert!(is_unsupported(head), "{:?}", String::from_utf8_lossy(head));
+        }
+    }
 }

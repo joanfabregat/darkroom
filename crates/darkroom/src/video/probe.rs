@@ -310,6 +310,10 @@ pub struct Source {
     pub video: VideoStream,
     pub audio: Option<AudioStream>,
     pub duration_s: f64,
+    /// Longest output an encode may write (`limits.max_video_duration_s`). The
+    /// duration above comes from the container and a crafted file can understate it;
+    /// encodes stop here whatever the streams really hold.
+    pub max_encode_s: f64,
     /// Size a player shows, after sample aspect ratio and rotation.
     pub display_width: u32,
     pub display_height: u32,
@@ -357,6 +361,7 @@ pub fn analyse(info: &MediaInfo, limits: &LimitsConfig) -> Result<Source, JobErr
         audio: info.audio.clone(),
         video,
         duration_s,
+        max_encode_s: limits.max_video_duration_s,
         display_width,
         display_height,
         color,

@@ -155,27 +155,49 @@ impl Tools {
         }
         apply_rlimits(&mut cmd, limits);
 
-        let child = cmd
+        let mut child = cmd
             .spawn()
             .map_err(|source| ToolError::Spawn { tool: name, source })?;
-        let output = match tokio::time::timeout(limits.timeout, child.wait_with_output()).await {
-            Ok(Ok(out)) => out,
-            Ok(Err(source)) => return Err(ToolError::Spawn { tool: name, source }),
-            // Dropping the future drops the child, and kill_on_drop kills it.
-            Err(_) => return Err(ToolError::Timeout { tool: name }),
-        };
-        if output.status.success() {
-            Ok(ToolOutput {
-                stdout: output.stdout,
-                stderr: output.stderr,
-            })
-        } else {
-            Err(ToolError::Failed {
+        let (Some(stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else {
+            return Err(ToolError::Spawn {
                 tool: name,
-                status: describe_status(&output.status),
-                stderr: tail(&output.stderr, 600),
-            })
+                source: std::io::Error::other("stdout or stderr is not piped"),
+            });
+        };
+        // Both pipes are drained to the end so the program never blocks on a full
+        // pipe, but only a bounded amount is kept: a crafted input can make a decoder
+        // print without end, and this process has no memory limit of its own.
+        let run = async {
+            let (out, err, status) = tokio::join!(
+                read_head(stdout, MAX_STDOUT_BYTES),
+                read_tail(stderr, MAX_STDERR_BYTES),
+                child.wait()
+            );
+            Ok::<_, std::io::Error>((out?, err?, status?))
+        };
+        let ((stdout, stdout_overflow), stderr, status) =
+            match tokio::time::timeout(limits.timeout, run).await {
+                Ok(Ok(out)) => out,
+                Ok(Err(source)) => return Err(ToolError::Spawn { tool: name, source }),
+                // The child is dropped when this function returns, and kill_on_drop
+                // kills it.
+                Err(_) => return Err(ToolError::Timeout { tool: name }),
+            };
+        if !status.success() {
+            return Err(ToolError::Failed {
+                tool: name,
+                status: describe_status(&status),
+                stderr: tail(&stderr, 600),
+            });
         }
+        if stdout_overflow {
+            return Err(ToolError::Failed {
+                tool: name,
+                status: "exit 0".into(),
+                stderr: format!("output is larger than {MAX_STDOUT_BYTES} bytes"),
+            });
+        }
+        Ok(ToolOutput { stdout, stderr })
     }
 
     /// Version strings for `/healthz`. A missing tool reports `null`.
@@ -236,6 +258,59 @@ fn describe_status(status: &std::process::ExitStatus) -> String {
     match status.code() {
         Some(c) => format!("exit {c}"),
         None => "unknown status".into(),
+    }
+}
+
+/// Most stdout kept from one run. The tools print JSON or a few lines of text; the
+/// largest legitimate output (ffprobe on a file with many streams) is far below this.
+pub const MAX_STDOUT_BYTES: usize = 16 * 1024 * 1024;
+
+/// Most stderr kept from one run: its last part, which is where the error is.
+pub const MAX_STDERR_BYTES: usize = 64 * 1024;
+
+/// Read `r` to the end, keeping the first `max` bytes. The flag is true when more
+/// was discarded.
+async fn read_head<R: tokio::io::AsyncRead + Unpin>(
+    mut r: R,
+    max: usize,
+) -> std::io::Result<(Vec<u8>, bool)> {
+    use tokio::io::AsyncReadExt;
+    let mut kept = Vec::new();
+    let mut overflow = false;
+    let mut buf = vec![0u8; 64 * 1024];
+    loop {
+        let n = r.read(&mut buf).await?;
+        if n == 0 {
+            return Ok((kept, overflow));
+        }
+        let room = max - kept.len();
+        if n > room {
+            overflow = true;
+        }
+        kept.extend_from_slice(&buf[..n.min(room)]);
+    }
+}
+
+/// Read `r` to the end, keeping the last `max` bytes.
+async fn read_tail<R: tokio::io::AsyncRead + Unpin>(
+    mut r: R,
+    max: usize,
+) -> std::io::Result<Vec<u8>> {
+    use tokio::io::AsyncReadExt;
+    let mut kept = Vec::new();
+    let mut buf = vec![0u8; 64 * 1024];
+    loop {
+        let n = r.read(&mut buf).await?;
+        if n == 0 {
+            let start = kept.len().saturating_sub(max);
+            return Ok(kept.split_off(start));
+        }
+        kept.extend_from_slice(&buf[..n]);
+        // Trim in batches so the buffer stays under 2 × max without copying on
+        // every read.
+        if kept.len() > 2 * max {
+            kept.drain(..kept.len() - max);
+        }
     }
 }
 
@@ -358,6 +433,62 @@ mod tests {
             .unwrap_err();
         assert!(matches!(err, ToolError::Timeout { .. }));
         assert!(start.elapsed() < Duration::from_secs(5));
+    }
+
+    #[tokio::test]
+    async fn endless_stdout_is_bounded_and_fails() {
+        // More than the cap on stdout: the run fails instead of buffering it all.
+        let t = tools_with("/bin/sh");
+        let cmd = format!("head -c {} /dev/zero", MAX_STDOUT_BYTES + 1);
+        let err = t
+            .run(
+                Tool::Vips,
+                ["-c", &cmd],
+                &std::env::temp_dir(),
+                quick(),
+                &[],
+            )
+            .await
+            .unwrap_err();
+        match &err {
+            ToolError::Failed { stderr, .. } => assert!(stderr.contains("larger than")),
+            other => panic!("unexpected {other:?}"),
+        }
+        assert_eq!(
+            err.into_job_error().code,
+            crate::error::ErrorCode::DecodeFailed
+        );
+    }
+
+    #[tokio::test]
+    async fn stderr_keeps_only_its_end() {
+        let t = tools_with("/bin/sh");
+        let cmd = format!(
+            "head -c {} /dev/zero | tr '\\0' a >&2; echo END >&2",
+            4 * MAX_STDERR_BYTES
+        );
+        let out = t
+            .run(
+                Tool::Vips,
+                ["-c", &cmd],
+                &std::env::temp_dir(),
+                quick(),
+                &[],
+            )
+            .await
+            .unwrap();
+        assert!(out.stderr.len() <= MAX_STDERR_BYTES);
+        assert!(String::from_utf8_lossy(&out.stderr).ends_with("END\n"));
+    }
+
+    #[tokio::test]
+    async fn read_helpers_at_the_edges() {
+        let (head, overflow) = read_head(&b"abcdef"[..], 6).await.unwrap();
+        assert_eq!((head.as_slice(), overflow), (&b"abcdef"[..], false));
+        let (head, overflow) = read_head(&b"abcdefg"[..], 6).await.unwrap();
+        assert_eq!((head.as_slice(), overflow), (&b"abcdef"[..], true));
+        assert_eq!(read_tail(&b"abcdefg"[..], 3).await.unwrap(), b"efg");
+        assert_eq!(read_tail(&b"ab"[..], 3).await.unwrap(), b"ab");
     }
 
     #[tokio::test]

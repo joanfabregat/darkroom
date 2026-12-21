@@ -1,12 +1,13 @@
 //! HTTP API: `GET /healthz` and `POST /v1/jobs`, authentication, error bodies
-//! (contract v1 with amendments 1 and 2).
+//! (contract v1 with amendments 1 to 4).
 //!
 //! `POST /v1/jobs` handles a request in this order:
 //!
 //! 1. authenticate (`auth.mode`); for `hmac` the headers are checked first, then the
 //!    body is read and the signature verified. The body is never parsed before
 //!    authentication succeeds;
-//! 2. read the raw body, at most `server.max_body_bytes`;
+//! 2. read the raw body, at most `server.max_body_bytes` and within
+//!    `server.body_timeout_s`;
 //! 3. require a JSON content type and deserialize [`JobRequest`] (unknown fields are
 //!    rejected, `options` included);
 //! 4. validate `job_id`, `profile` and the shape of `output.prefix` (allow-lists and
@@ -181,9 +182,20 @@ async fn handle_job(api: &ApiState, req: Request) -> Outcome {
 
     // 2. Raw body, bounded.
     let limit = state.config.server.max_body_bytes;
-    let bytes = match axum::body::to_bytes(body, limit).await {
-        Ok(b) => b,
+    let body_timeout = std::time::Duration::from_secs(state.config.server.body_timeout_s);
+    let bytes = match tokio::time::timeout(body_timeout, axum::body::to_bytes(body, limit)).await {
+        Ok(Ok(b)) => b,
         Err(_) => {
+            return Outcome::fail(
+                None,
+                None,
+                JobError::invalid(format!(
+                    "request body was not received within {} s",
+                    body_timeout.as_secs()
+                )),
+            );
+        }
+        Ok(Err(_)) => {
             return Outcome::fail(
                 None,
                 None,
