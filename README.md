@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.svg" alt="darkroom logo: a red safelight" width="120"></p>
+
 # darkroom
 
 [![CI](https://github.com/joanfabregat/darkroom/actions/workflows/ci.yml/badge.svg)](https://github.com/joanfabregat/darkroom/actions/workflows/ci.yml)

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160" role="img" aria-label="darkroom">
+  <rect width="160" height="160" rx="32" fill="#16161a"/>
+  <circle cx="80" cy="80" r="52" fill="#3a0d0d"/>
+  <circle cx="80" cy="80" r="38" fill="#8a1414"/>
+  <circle cx="80" cy="80" r="24" fill="#e0301e"/>
+  <circle cx="72" cy="72" r="6" fill="#ff8a70"/>
+</svg>
