@@ -6,7 +6,7 @@
 [![Release](https://img.shields.io/github/v/release/joanfabregat/darkroom?include_prereleases&sort=semver)](https://github.com/joanfabregat/darkroom/releases)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 [![Rust 1.85+](https://img.shields.io/badge/rust-1.85%2B-orange.svg?logo=rust)](https://www.rust-lang.org)
-[![Docker](https://img.shields.io/badge/docker-amd64%20%7C%20arm64-2496ED.svg?logo=docker&logoColor=white)](Dockerfile)
+[![Docker](https://img.shields.io/badge/docker-linux%2Famd64-2496ED.svg?logo=docker&logoColor=white)](Dockerfile)
 [![API contract v1](https://img.shields.io/badge/API-contract%20v1-6f42c1.svg)](https://github.com/joanfabregat/darkroom/issues/1)
 
 **Original in, web-ready outputs and trustworthy metadata out.**
@@ -129,9 +129,9 @@ a 720p or 4K rendition, other qualities. See the commented examples in
 
 Every release ships the same program two ways:
 
-- **Docker image** for linux/amd64 and linux/arm64, with vips, FFmpeg and
+- **Docker image** for linux/amd64, with vips, FFmpeg and
   ExifTool included: `ghcr.io/joanfabregat/darkroom:<version>`.
-- **Binary** for Linux (x86_64, aarch64) and macOS (Apple Silicon), attached to
+- **Binary** for Linux (x86_64) and macOS (Apple Silicon), attached to
   each [release](https://github.com/joanfabregat/darkroom/releases) with a
   `SHA256SUMS` file. The binary needs the tools installed next to it, for
   example `brew install vips ffmpeg exiftool` or
